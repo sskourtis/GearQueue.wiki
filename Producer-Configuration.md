@@ -33,7 +33,7 @@ builder.Services.AddGearQueue(g =>
 
 ## Advanced Configuration
 
-For more complex cases, the library also offers configured the full options data model. 
+For more complex cases, the library also offers configuring the full options data model.
 
 **appsettings.json:**
 ```json
