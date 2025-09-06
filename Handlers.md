@@ -1,6 +1,6 @@
 # Handlers
 
-Handlers are the classes that will be called by the worker when a job is received.
+Handlers are user-defined and will called by the worker when a new job is received.
 
 Do define a handler, implement the interface `IHandler`. This interfaces contains the method `Handle` which will be called once for each job.
 
