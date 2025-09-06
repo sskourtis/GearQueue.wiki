@@ -28,7 +28,7 @@ builder.Services.AddGearQueue(g =>
 | NewConnectionTimeout   | TimeSpan  | Max time to wait for a connection when the pool is full <br/><br/> default: 10 seconds                                                                                 |
 | MaxConnections         | int       | Maximum connections in the pool (per host) <br/><br/> default: 50                                                                                                      |
 | HealthErrorThreshold   | int       | The number of errors after which a pool is marked as unhealthy. GearQueue will stop sending jobs to this pool. <br/><br/> default: 5                                   |
-| HealthCheckInterval | TimeSpan  | The time interval for health checks performed to unhealthy pools <br/><br/> default: 5 seconds                                                                         |
+| HealthCheckInterval | TimeSpan  | The time interval for health checks performed to unhealthy pools <br/><br/> default: 5 seconds                                                                       |
 
 
 ## Advanced Configuration
@@ -98,4 +98,4 @@ builder.Services.AddGearQueue(g =>
 | ConnectionPools[].NewConnectionTimeout | TimeSpan  | Max time to wait for a connection when the pool is full <br/><br/> default: 10 seconds                                                                                                                        |
 | ConnectionPools[].MaxConnections | int       | Maximum connections in the pool <br/><br/> default: 50                                                                                                                                                        |
 | ConnectionPools[].HealthErrorThreshold | int       | The number of errors after which a pool is marked as unhealthy. GearQueue will stop sending jobs to this pool. <br/><br/> default: 5                                                                          |
-| ConnectionPools[].HealthCheckInterval | TimeSpan  | The time interval for heal
+| ConnectionPools[].HealthCheckInterval | TimeSpan  | The time interval for health checks performed to unhealthy pools <br/><br/> default: 5 seconds                                                                       |
