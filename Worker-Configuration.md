@@ -8,11 +8,11 @@ The easiest way to configure GearQueue is using connection strings. This method 
 ```csharp
 builder.Services.AddGearQueue(g =>
 {
-    // Define it when adding a producer
-    g.AddProducer("Hosts=localhost; MaxConnections=10;");
+    // Define it when adding a worker
+    g.AddWorker("Hosts=localhost; MaxConnections=10;");
 
     // or even better load it from configuration
-    g.AddProducer(builder.Configuration.GetConnectionString("Producer"));
+    g.AddWorker(builder.Configuration.GetConnectionString("Worker"));
 });
 ```
 
@@ -41,17 +41,17 @@ For more complex cases, the library also offers configuring the full options dat
 ```json
 {
   "GearQueue": {
-    "Producer": {
-      "ConnectionPools": [
+    "Worker": {
+      "Hosts": [
         {
           "Host": {
             "Hostname": "localhost",
             "Port": 4730
           },
-          "MaxConnections": 10,
+          "Connections": 2,
         }
       ],
-      "DistributionStrategy": "RoundRobin"
+      "MaxConcurrency": 10
     }
   }
 }
@@ -62,25 +62,25 @@ For more complex cases, the library also offers configuring the full options dat
 builder.Services.AddGearQueue(g =>
 {
     // Load the model using a configuration section
-    g.AddProducer(builder.Configuration.GetSection("GearQueue:Producer"));
+    g.AddWorker(builder.Configuration.GetSection("GearQueue:Worker"));
 
     // Or set it up in code
-    g.AddProducer(options =>
+    g.AddWorker(options =>
     {
-        options.ConnectionPools =
+        options.Hosts =
         [
-            new ConnectionPoolOptions
+            new WorkerHostsOptions
             {
                 Host = new HostOptions
                 {
                     Hostname = "localhost",
                     Port = 4730,
                 },
-                MaxConnections = 10,
+                Connections = 2,
             }
         ];
 
-        options.DistributionStrategy = DistributionStrategy.RoundRobin;
+        options.MaxConcurrency = 10;
     });
 });
 ```
@@ -89,7 +89,6 @@ builder.Services.AddGearQueue(g =>
 
 | Option                          | Data Type | Description                                                                                                                                                                                                   |
 |---------------------------------|-----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| DistributionStrategy            | Enum      | Control the way the producer will pick which connection pool to use when multiple are defined.<br/>Possible options<br/>- RoundRobin (_Default_)<br/>- Random<br/>- PrimaryWithFailover<br/><br/>**required** |
 | MaxConcurrency       | int  | The maximum concurrent invocation of handlers. This applies to all handlers and not per handler. <br/><br/> default: 1                                                                                 |
 | ConcurrencyStrategy   | enum  | Defines the type of concurrency used by the worker. Available options:<br> - "AcrossServers": applies to all jobs, no matter which host it came from. <br> - "PerServer": Applies to jobs coming from the same server. `Real max concurrency = MaxConcurrency * Number of Servers`<br> - "PerConnection": Applies to jobs coming from the same connection. `Real max concurrency = MaxConcurrency * Number of Servers * Connections per Server`<br/><br/> default: "AcrossServers" |
 | CreateScope         | int       | Whether or not to create a scope in dependency injection. Only works when using the dependency injection extension library. <br/><br/> default: false                                                                                                     |
