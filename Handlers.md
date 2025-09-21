@@ -1,6 +1,6 @@
 # Handlers
 
-Handlers are user-defined and will called by the worker when a new job is received.
+Handlers are user-defined and will be called by the worker when a new job is received.
 
 To define a handler, implement the interface `IHandler`. This interfaces contains the method `Handle` which will be called once for each job.
 
@@ -57,3 +57,55 @@ A worker can handler multiple handler registration to multiple gearman functions
 > This cannot be changed by the library
 
 
+# Batch Handlers
+
+A handler can also be registered as a "BatchHandler", which means that it will be called for many jobs at a time.
+
+```csharp
+g.AddWorker(builder.Configuration.GetConnectionString("Worker"))
+  .SetBatchHandler<ExampleBatchHandler>("test-batch-function", new BatchOptions
+  {
+      Size = 10,
+      TimeLimit = TimeSpan.FromSeconds(5),
+      ByKey = true
+  })
+```
+
+When registering a batch handler you must define:
+- `Size` **required**. This is the maximum amount of jobs to batched in a single handler invocation.
+- `TimeLimit` **required**. This is the maximum amount of time to wait for a batch to reach the maximum size. If the time limit is reached before the batch reaches the maximum size then the handler will be called with an incomplete batch.
+- `ByKey` *optional* default is **false**. Whether the worker must batch jobs based on the key. Batching by key requires that the jobs are submitted with a key, otherwise all jobs will go under the `null` key.
+
+## Batch Handler Definition
+
+Batch handlers are regular handlers, with the difference being that the `batchContext` argument will contain values in the `JobContext[] Batches` field.
+
+
+```csharp
+public class ExampleHandler : IHandler
+{
+    public Task<JobResult> Handle(JobContext batchContext)
+    {
+        Console.WriteLine($"Received for key:{batchContext.BatchKey}");
+
+        foreach (var jobContext in batchContext.Batches)
+        {
+            // access jobContext as usual
+        }
+        
+        return Task.FromResult(JobResult.Success);
+    }
+}
+```
+
+Typed handlers are also supported by inheriting the abstract class `AbstractBatchHandler`
+
+```csharp
+public class ExampleBatchHandler : AbstractBatchHandler<JobContract>
+{
+    public override Task<JobResult> Handle(IEnumerable<JobContract> jobs, JobContext context)
+    {
+        return Task.FromResult(JobResult.Success);
+    }
+}
+```
