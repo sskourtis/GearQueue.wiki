@@ -99,3 +99,6 @@ if (producer == null)
 // Throws if there is no producer with the given name
 producer = factory.GetRequired("secondary");
 ```
+
+## Typed Producers
+
