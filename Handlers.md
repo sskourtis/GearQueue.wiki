@@ -76,7 +76,7 @@ When registering a batch handler you must define:
 - `TimeLimit` **required**. This is the maximum amount of time to wait for a batch to reach the maximum size. If the time limit is reached before the batch reaches the maximum size then the handler will be called with an incomplete batch.
 - `ByKey` *optional* default is **false**. Whether the worker must batch jobs based on the key. Batching by key requires that the jobs are submitted with a key, otherwise all jobs will go under the `null` key.
 
-## Batch Handler Definition
+## Batch Handler Registration
 
 Batch handlers are regular handlers, with the difference being that the `batchContext` argument will contain values in the `JobContext[] Batches` field.
 
