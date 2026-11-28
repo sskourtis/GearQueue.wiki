@@ -1,104 +1,129 @@
-# Configuration
+# Worker configuration
 
-## Minimal Configuration using connection strings
+A worker keeps persistent connections to one or more job servers, asks them for jobs of its registered functions and
+runs the [[Handlers]]. With the DI package, workers run in a hosted service started with the application.
 
-The easiest way to configure GearQueue is using connection strings. This method supports basic configuration options that cover most use cases.
+## Connection strings
 
-**Program.cs:**
 ```csharp
 builder.Services.AddGearQueue(g =>
 {
-    // Define it when adding a worker
-    g.AddWorker("Hosts=localhost; MaxConnections=10;");
-
-    // or even better load it from configuration
-    g.AddWorker(builder.Configuration.GetConnectionString("Worker"));
+    g.AddWorker("Hosts=gearman1,gearman2; Connections=2; MaxConcurrency=20")
+        .SetHandler<ResizeImageHandler>("resize-image");
 });
 ```
 
-**Supported Options:**
+The format is the same as for producers (see [[Producer Configuration|Producer-Configuration]]): case-insensitive
+keys, `Hosts` required, invariant TimeSpans, invalid values throw, keys meant for producers are ignored.
 
-| Option                                   | Data Type | Description                                                                                                                                                            |
-|------------------------------------------|-----------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Hosts                                    | string    | Comma seprated list of hosts to connect to. A connection pool will be created per host. <br/> <br/> e.g. "Hosts=localhost:4731,localhost:4732" <br/><br/> **required** |
-| ConnectionTimeout | TimeSpan  | Timeout when when creating new connections (applies to all hosts) <br/><br/> default: 5 seconds                                                                        |
-| ReceiveTimeout    | TimeSpan  | Timeout when receiving data from socket (applies to all hosts)<br/><br/> default: 30 seconds                                                                           |
-| SendTimeout       | TimeSpan  | Timeout when sending data from socket (applies to all hosts)<br/><br/> default: 5 seconds                                                                              |
-| MaxConcurrency       | int  | The maximum concurrent invocation of handlers. This applies to all handlers and not per handler. <br/><br/> default: 1                                                                                 |
-| ConcurrencyStrategy   | enum  | Defines the type of concurrency used by the worker. Available options:<br> - "AcrossServers": applies to all jobs, no matter which host it came from. <br> - "PerServer": Applies to jobs coming from the same server. `Real max concurrency = MaxConcurrency * Number of Servers`<br> - "PerConnection": Applies to jobs coming from the same connection. `Real max concurrency = MaxConcurrency * Number of Servers * Connections per Server`<br/><br/> default: "AcrossServers" |
-| CreateScope         | int       | Whether or not to create a scope in dependency injection. Only works when using the dependency injection extension library. <br/><br/> default: false                                                                                                     |
-| Connections   | int       | Defines the number of connections to be used per host. These will be open at all times. <br/><br/> default: 1 |
-| ReconnectTimeout | TimeSpan  | Delay used when the host in not healthy, before attempting to re-connect. <br/><br/> default: 3 seconds |
-| UsePreSleep | bool  | Whether to use presleep gearman functionality, otherwise polling is used <br/><br/> default: true |
-| PollingDelay | TimeSpan  | Polling interval to be used when idle. It is used when presleep is disabled. <br/><br/> default: 1 second |
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `Hosts` | list | **required** | Servers to consume from. |
+| `MaxConcurrency` | int | 1 | Maximum jobs (or batches) handled at the same time. See [Concurrency](#concurrency). |
+| `ConcurrencyStrategy` | enum | `AcrossServers` | What `MaxConcurrency` applies to. See [Concurrency](#concurrency). |
+| `CreateScope` | bool | `true` | One DI scope per job. See [[Handlers]]. |
+| `Connections` | int | 1 | Connections per server, kept open permanently. |
+| `UsePreSleep` | bool | `true` | When idle, ask the server to wake the worker up when a job arrives (no polling). |
+| `PollingDelay` | TimeSpan | 00:00:01 | Delay between polls when `UsePreSleep` is false. |
+| `ReconnectTimeout` | TimeSpan | 00:00:03 | Delay before reconnecting after a failure. |
+| `ConnectionTimeout` | TimeSpan | 00:00:05 | TCP connect timeout. |
+| `SendTimeout` | TimeSpan | 00:00:05 | Timeout for sending a packet. |
+| `ReceiveTimeout` | TimeSpan | 00:00:30 | Maximum wait for the reply to a job request; no reply means the connection is dead and the worker reconnects. Also the longest idle wait between wake-ups. |
+| `TcpKeepAliveTime` | TimeSpan | 00:00:30 | Idle time before TCP keep-alive probes (every 5 s, 3 attempts). `00:00:00` disables keep-alive. |
 
+## Concurrency
 
-## Advanced Configuration
+`MaxConcurrency` limits how many handler invocations run at once. A batch counts as one.
 
-For more complex cases, the library also offers configuring the full options data model.
+| `ConcurrencyStrategy` | The limit applies to | Effective maximum |
+|---|---|---|
+| `AcrossServers` (default) | the whole worker | `MaxConcurrency` |
+| `PerServer` | all connections to one server | `MaxConcurrency × servers` |
+| `PerConnection` | each connection | `MaxConcurrency × servers × Connections` |
 
-**appsettings.json:**
+When the limit is reached, a connection that has received a job waits for a free slot before asking for more, so
+work isn't hoarded. More `Connections` let a worker receive jobs faster from a busy server, and they never raise the
+limit under `AcrossServers`.
+
+## Configuration sections
+
 ```json
 {
   "GearQueue": {
     "Worker": {
+      "MaxConcurrency": 20,
       "Hosts": [
         {
-          "Host": {
-            "Hostname": "localhost",
-            "Port": 4730
-          },
-          "Connections": 2,
+          "Host": { "Hostname": "gearman1", "Port": 4730, "ReceiveTimeout": "00:00:30" },
+          "Connections": 2
+        },
+        {
+          "Host": { "Hostname": "gearman2" }
         }
-      ],
-      "MaxConcurrency": 10
+      ]
     }
   }
 }
 ```
 
-**Program.cs:**
 ```csharp
-builder.Services.AddGearQueue(g =>
-{
-    // Load the model using a configuration section
-    g.AddWorker(builder.Configuration.GetSection("GearQueue:Worker"));
-
-    // Or set it up in code
-    g.AddWorker(options =>
-    {
-        options.Hosts =
-        [
-            new WorkerHostsOptions
-            {
-                Host = new HostOptions
-                {
-                    Hostname = "localhost",
-                    Port = 4730,
-                },
-                Connections = 2,
-            }
-        ];
-
-        options.MaxConcurrency = 10;
-    });
-});
+g.AddWorker(builder.Configuration.GetSection("GearQueue:Worker"))
+    .SetHandler<ResizeImageHandler>("resize-image");
 ```
 
-**Supported Options:**
+| Property | Description |
+|---|---|
+| `MaxConcurrency`, `ConcurrencyStrategy`, `CreateScope` | As above. |
+| `Hosts[]` | One entry per server, at least one. |
+| `Hosts[].Host.Hostname` | **Required.** |
+| `Hosts[].Host.Port` | Default 4730. |
+| `Hosts[].Host.ConnectionTimeout`, `SendTimeout`, `ReceiveTimeout`, `TcpKeepAliveTime` | As above. |
+| `Hosts[].Connections`, `UsePreSleep`, `PollingDelay`, `ReconnectTimeout` | As above. |
 
-| Option                          | Data Type | Description                                                                                                                                                                                                   |
-|---------------------------------|-----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| MaxConcurrency       | int  | The maximum concurrent invocation of handlers. This applies to all handlers and not per handler. <br/><br/> default: 1                                                                                 |
-| ConcurrencyStrategy   | enum  | Defines the type of concurrency used by the worker. Available options:<br> - "AcrossServers": applies to all jobs, no matter which host it came from. <br> - "PerServer": Applies to jobs coming from the same server. `Real max concurrency = MaxConcurrency * Number of Servers`<br> - "PerConnection": Applies to jobs coming from the same connection. `Real max concurrency = MaxConcurrency * Number of Servers * Connections per Server`<br/><br/> default: "AcrossServers" |
-| CreateScope         | int       | Whether or not to create a scope in dependency injection. Only works when using the dependency injection extension library. <br/><br/> default: false                                                                                                     |
-| WorkerHostsOptions                 | list      | Define the number of hosts the worker will connect to.<br/><br/>**required**, at least one                                                                                                                |
-| WorkerHostsOptions[].Host.Hostname          | string    | Gearman job server hostname <br/><br/>**required**                                                                                   |
-| WorkerHostsOptions[].Host.Port              | int       | Gearman job server port <br/><br/>**required**                                                                                       |
-| WorkerHostsOptions[].Host.ConnectionTimeout | TimeSpan  | Timeout when when creating new connections <br/><br/> default: 5 seconds                                                                                                                                      |
-| WorkerHostsOptions[].Host.ReceiveTimeout | TimeSpan  | Timeout when receiving data from socket <br/><br/> default: 30 seconds                                                                                                                                        |
-| WorkerHostsOptions[].Host.SendTimeout | TimeSpan  | Timeout when sending data from socket <br/><br/> default: 5 seconds                                                                                                                                           |
-| WorkerHostsOptions[].Connections   | int       | Defines the number of connections to be used per host. These will be open at all times. <br/><br/> default: 1 |
-| WorkerHostsOptions[].ReconnectTimeout | TimeSpan  | Delay used when the host in not healthy, before attempting to re-connect. <br/><br/> default: 3 seconds |
-| WorkerHostsOptions[].UsePreSleep | bool  | Whether to use presleep gearman functionality, otherwise polling is used <br/><br/> default: true |
-| WorkerHostsOptions[].PollingDelay | TimeSpan  | Polling interval to be used when idle. It is used when presleep is disabled. <br/><br/> default: 1 second |
+## In code
+
+```csharp
+g.AddWorker(options =>
+{
+    options.MaxConcurrency = 20;
+    options.Hosts =
+    [
+        new WorkerHostsOptions
+        {
+            Host = new HostOptions { Hostname = "gearman1" },
+            Connections = 2,
+        }
+    ];
+})
+.SetHandler<ResizeImageHandler>("resize-image");
+```
+
+The connection string and section overloads also accept an `Action<WorkerOptions>` applied afterwards, and
+`SetDefaultWorkerOptions(Action<WorkerOptions>)` applies to every worker. Every worker needs at least one handler;
+options are validated when the worker is created.
+
+## Lifecycle
+
+- **Startup**: each connection connects, registers its functions (`CAN_DO`) and starts asking for jobs. An
+  unreachable server doesn't stop the application: the connection keeps retrying every `ReconnectTimeout`.
+- **Running**: connection failures, timeouts and protocol errors are logged and followed by a reconnect. A connection
+  never stops on its own. See [[Reliability]].
+- **Shutdown** (host stopping): no new jobs start, running jobs finish and report their result (their
+  `CancellationToken` is cancelled), then the connections close. Jobs received but not started go back to the server.
+  The host's shutdown timeout (`HostOptions.ShutdownTimeout`) bounds how long this takes.
+
+## Without dependency injection
+
+```csharp
+var worker = new Worker(
+    ConnectionStringParser.ParseToWorkerOptions("Hosts=localhost"),
+    // HandlerExecutionMiddleware creates a handler per job with Activator: handlers need a parameterless constructor
+    new WorkerPipeline([new HandlerExecutionMiddleware(loggerFactory)]),
+    new Dictionary<string, HandlerOptions>
+    {
+        ["cleanup"] = new() { Type = typeof(CleanupHandler) },
+    },
+    loggerFactory);
+
+await worker.Start(stoppingToken);   // returns after shutdown completed
+```
